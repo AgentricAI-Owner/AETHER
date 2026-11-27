@@ -173,7 +173,18 @@ def main() -> int:
             set(cfg.keys()) >= {"relationship_types", "states", "state_colors", "relationship_colors", "default_entity_types"},
             str(list(cfg.keys())),
         )
-        check("relationship_types has 11 entries", len(cfg.get("relationship_types", [])) == 11)
+        # D-8 (Phase 2): the config must remain a *superset* of the Genesis
+        # eleven — Phase 2 extends the type system, never replaces it.
+        genesis_types = {
+            "Connected_To", "Depends_On", "Communicates_With", "Hosts", "Contains",
+            "Uses", "Owns", "Reports_To", "Creates", "Observes", "Extends",
+        }
+        configured = set(cfg.get("relationship_types", []))
+        check(
+            "relationship_types is a superset of the Genesis 11",
+            genesis_types <= configured,
+            f"missing: {sorted(genesis_types - configured)}; configured={len(configured)}",
+        )
         check("state_colors cover all states", set(cfg.get("state_colors", {})) >= set(cfg.get("states", [])))
         alpha = find_entity(universe, "ent_alpha")
         check("entity has identity fields", bool(alpha) and alpha.get("lineage", {}).get("generation") == 0, str(alpha))
