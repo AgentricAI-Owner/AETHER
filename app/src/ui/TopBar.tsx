@@ -8,6 +8,7 @@ interface Props {
   revision: number
   counts: { entities: number; relationships: number }
   onHelp: () => void
+  onHistory: () => void
   onReconstruct: () => void
   onExport: () => void
   onImport: () => void
@@ -34,7 +35,7 @@ export function TopBar(p: Props) {
         <div className="brand-mark" />
         <div>
           <div className="brand-name">AETHER</div>
-          <div className="brand-sub">genesis · phase 1</div>
+          <div className="brand-sub">genesis · phase 2 · behavioral</div>
         </div>
       </div>
 
@@ -82,6 +83,9 @@ export function TopBar(p: Props) {
         </button>
         <button className={`icon-btn ${p.rightOpen ? 'active' : ''}`} onClick={p.onToggleRight} title="Toggle inspector">
           Inspect
+        </button>
+        <button className="icon-btn" onClick={p.onHistory} title="Universe history: event replay + time navigation (read-only)">
+          History
         </button>
         <button className="icon-btn" onClick={p.onReconstruct} title="Run Identity Reconstruction Protocol">
           Reconstruct

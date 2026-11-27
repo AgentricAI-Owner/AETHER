@@ -707,6 +707,27 @@ select {
   font-size: 11.5px;
 }
 
+/* Phase 2 — history panel (Enhancements A + B) */
+.history-dialog {
+  width: min(680px, calc(100vw - 80px));
+  display: flex;
+  flex-direction: column;
+}
+.history-scroll {
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.history-banner {
+  border: 1px solid rgba(129, 140, 248, 0.4);
+  background: rgba(129, 140, 248, 0.08);
+  color: #a5b4fc;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 11px;
+  margin: 6px 0;
+}
+
 .phase-list {
   display: flex;
   flex-direction: column;

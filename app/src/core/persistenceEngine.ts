@@ -1,10 +1,20 @@
 import type {
+  AgentsResponse,
+  BindingsResponse,
   ChangeRecords,
+  DerivedHistory,
+  EventsResponse,
   GpuReport,
   HealthReport,
+  HistoryIndex,
+  MessagesResponse,
+  ObservationRecord,
+  ObservationsResponse,
   Operation,
   OpResponse,
+  ReplayResponse,
   ReconstructReport,
+  RulesResponse,
   SearchResult,
   UniverseSnapshot,
 } from './types'
@@ -365,6 +375,112 @@ export class PersistenceEngine {
       return true
     } catch {
       return false
+    }
+  }
+
+  // ------------------------------------------------------------------ //
+  // Phase 2 read-only behavioral endpoints (viewing never mutates).
+  // ------------------------------------------------------------------ //
+
+  /** P2.4 — persisted event log, optionally filtered, newest last. */
+  async fetchEvents(
+    filter: { kind?: string; subject_id?: string; subject_type?: string; revision?: number; limit?: number } = {},
+  ): Promise<EventsResponse | null> {
+    try {
+      const params = new URLSearchParams()
+      if (filter.kind) params.set('kind', filter.kind)
+      if (filter.subject_id) params.set('subject_id', filter.subject_id)
+      if (filter.subject_type) params.set('subject_type', filter.subject_type)
+      if (filter.revision !== undefined) params.set('revision', String(filter.revision))
+      params.set('limit', String(filter.limit ?? 500))
+      return await this.json<EventsResponse>(`/events?${params}`, undefined, 4000)
+    } catch {
+      return null
+    }
+  }
+
+  /** P2.4/Enh A — full ordered event replay for the historical timeline. */
+  async fetchReplay(limit = 2000): Promise<ReplayResponse | null> {
+    try {
+      return await this.json<ReplayResponse>(`/events/replay?limit=${limit}`, undefined, 5000)
+    } catch {
+      return null
+    }
+  }
+
+  /** P2.5 — recorded observations. */
+  async fetchObservations(
+    filter: { observer_id?: string; observed_id?: string } = {},
+  ): Promise<ObservationsResponse | null> {
+    try {
+      const params = new URLSearchParams()
+      if (filter.observer_id) params.set('observer_id', filter.observer_id)
+      if (filter.observed_id) params.set('observed_id', filter.observed_id)
+      return await this.json<ObservationsResponse>(`/observations?${params}`, undefined, 4000)
+    } catch {
+      return null
+    }
+  }
+
+  /** P2.6 — agent communication history. */
+  async fetchMessages(filter: { agent_id?: string; thread_id?: string; limit?: number } = {}): Promise<MessagesResponse | null> {
+    try {
+      const params = new URLSearchParams()
+      if (filter.agent_id) params.set('agent_id', filter.agent_id)
+      if (filter.thread_id) params.set('thread_id', filter.thread_id)
+      params.set('limit', String(filter.limit ?? 200))
+      return await this.json<MessagesResponse>(`/messages?${params}`, undefined, 4000)
+    } catch {
+      return null
+    }
+  }
+
+  /** P2.7 — infrastructure bindings. */
+  async fetchBindings(filter: { entity_id?: string; kind?: string } = {}): Promise<BindingsResponse | null> {
+    try {
+      const params = new URLSearchParams()
+      if (filter.entity_id) params.set('entity_id', filter.entity_id)
+      if (filter.kind) params.set('kind', filter.kind)
+      return await this.json<BindingsResponse>(`/bindings?${params}`, undefined, 4000)
+    } catch {
+      return null
+    }
+  }
+
+  /** P2.8 — semantic automation rules. */
+  async fetchRules(enabled?: boolean): Promise<RulesResponse | null> {
+    try {
+      const suffix = enabled === undefined ? '' : `?enabled=${enabled ? 1 : 0}`
+      return await this.json<RulesResponse>(`/rules${suffix}`, undefined, 4000)
+    } catch {
+      return null
+    }
+  }
+
+  /** Enh B — revision index of the event log. */
+  async fetchHistoryIndex(): Promise<HistoryIndex | null> {
+    try {
+      return await this.json<HistoryIndex>('/history', undefined, 4000)
+    } catch {
+      return null
+    }
+  }
+
+  /** Enh B — the universe derived at a past revision (read-only). */
+  async fetchHistoryAt(revision: number): Promise<DerivedHistory | null> {
+    try {
+      return await this.json<DerivedHistory>(`/history?revision=${revision}`, undefined, 5000)
+    } catch {
+      return null
+    }
+  }
+
+  /** Enh C — agent behavioral profiles. */
+  async fetchAgents(): Promise<AgentsResponse | null> {
+    try {
+      return await this.json<AgentsResponse>('/agents', undefined, 5000)
+    } catch {
+      return null
     }
   }
 }

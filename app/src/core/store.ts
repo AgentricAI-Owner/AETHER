@@ -1,12 +1,18 @@
 import type {
+  AgentMemoryRecord,
+  BindingRecord,
   ChangeRecords,
   ConnectionStatus,
   Entity,
+  EventRecord,
   EvolutionRecord,
   LineageRecord,
+  MessageRecord,
+  ObservationRecord,
   OpResponse,
   Operation,
   Relationship,
+  RuleRecord,
   StateRecord,
   UniverseConfig,
   UniverseSnapshot,
@@ -23,6 +29,10 @@ import { PersistenceEngine } from './persistenceEngine'
  * renderer only reflects it. Every mutation flows through `dispatch()` as a
  * deterministic semantic operation, is echoed locally for immediacy, then
  * reconciled against the persistence engine's canonical response.
+ *
+ * Phase 2: the universe is behavioral. Events (P2.4), observations (P2.5),
+ * messages (P2.6), bindings (P2.7), rules (P2.8) and agent memory (P2.3) are
+ * first-class records here, merged canonically like every other primitive.
  */
 export class UniverseStore {
   entities = new Map<string, Entity>()
@@ -31,6 +41,13 @@ export class UniverseStore {
   evolutions: EvolutionRecord[] = []
   lineage: LineageRecord[] = []
   config: UniverseConfig = { ...DEFAULT_CONFIG }
+  // Phase 2 (P2.3–P2.8): behavioral records.
+  events: EventRecord[] = []
+  observations: ObservationRecord[] = []
+  messages: MessageRecord[] = []
+  rules = new Map<string, RuleRecord>()
+  bindings = new Map<string, BindingRecord>()
+  agentMemory: AgentMemoryRecord[] = []
 
   revision = 0
   version = 0
@@ -110,6 +127,48 @@ export class UniverseStore {
     return this.evolutions.filter((e) => e.entity_id === entityId)
   }
 
+  // ------------------------------------------------ behavioral queries (P2)
+
+  /** Events concerning one subject, oldest first (P2.4). */
+  eventsOf(subjectId: string): EventRecord[] {
+    return this.events.filter((e) => e.subject_id === subjectId)
+  }
+
+  /** Messages involving an agent on either side, oldest first (P2.6). */
+  messagesOf(agentId: string): MessageRecord[] {
+    return this.messages.filter((m) => m.from_agent === agentId || m.to_agent === agentId)
+  }
+
+  /** Bindings attached to an identity (P2.7) — manifestations. */
+  bindingsOf(entityId: string): BindingRecord[] {
+    return [...this.bindings.values()].filter((b) => b.entity_id === entityId)
+  }
+
+  /** Persisted memory of one agent (P2.3). */
+  memoryOf(agentId: string): AgentMemoryRecord[] {
+    return this.agentMemory.filter((m) => m.agent_id === agentId)
+  }
+
+  /** Observations recorded by an observer (P2.5). */
+  observationsBy(observerId: string): ObservationRecord[] {
+    return this.observations.filter((o) => o.observer_id === observerId)
+  }
+
+  /** Observations about an observed identity (P2.5). */
+  observationsOf(observedId: string): ObservationRecord[] {
+    return this.observations.filter((o) => o.observed_id === observedId)
+  }
+
+  /** All rules, deterministic id order (P2.8). */
+  rulesList(): RuleRecord[] {
+    return [...this.rules.values()].sort((a, b) => a.id.localeCompare(b.id))
+  }
+
+  /** Every Agent identity (Enhancement C). */
+  agents(): Entity[] {
+    return [...this.entities.values()].filter((e) => e.type === 'Agent')
+  }
+
   counts() {
     return {
       entities: this.entities.size,
@@ -117,6 +176,12 @@ export class UniverseStore {
       states: this.states.length,
       evolutions: this.evolutions.length,
       lineage: this.lineage.length,
+      events: this.events.length,
+      observations: this.observations.length,
+      messages: this.messages.length,
+      rules: this.rules.size,
+      bindings: this.bindings.size,
+      agent_memory: this.agentMemory.length,
     }
   }
 
@@ -131,6 +196,13 @@ export class UniverseStore {
     this.states = snap.states ?? []
     this.evolutions = snap.evolutions ?? []
     this.lineage = snap.lineage ?? []
+    // Phase 2 (P2.3–P2.8)
+    this.events = snap.events ?? []
+    this.observations = snap.observations ?? []
+    this.messages = snap.messages ?? []
+    this.rules = new Map((snap.rules ?? []).map((r) => [r.id, r]))
+    this.bindings = new Map((snap.bindings ?? []).map((b) => [b.id, b]))
+    this.agentMemory = snap.agent_memory ?? []
     if (snap.config) this.config = { ...DEFAULT_CONFIG, ...snap.config }
     this.revision = snap.revision ?? this.revision
     this.emit()
@@ -146,6 +218,13 @@ export class UniverseStore {
       states: this.states,
       evolutions: this.evolutions,
       lineage: this.lineage,
+      // Phase 2 (P2.3–P2.8): behavioral records mirror with the universe.
+      events: this.events,
+      observations: this.observations,
+      messages: this.messages,
+      rules: [...this.rules.values()],
+      bindings: [...this.bindings.values()],
+      agent_memory: this.agentMemory,
     }
   }
 
@@ -171,6 +250,39 @@ export class UniverseStore {
     if (records.lineage?.length) {
       const known = new Set(this.lineage.map((l) => l.id))
       for (const l of records.lineage) if (!known.has(l.id)) this.lineage.push(l)
+    }
+    // Phase 2 (P2.3–P2.8): canonical behavioral records.
+    if (records.events?.length) {
+      const known = new Set(this.events.map((e) => e.id))
+      for (const e of records.events) if (!known.has(e.id)) this.events.push(e)
+      this.events.sort((a, b) => a.seq - b.seq)
+    }
+    if (records.observations?.length) {
+      const known = new Set(this.observations.map((o) => o.id))
+      for (const o of records.observations) if (!known.has(o.id)) this.observations.push(o)
+    }
+    if (records.messages?.length) {
+      const known = new Set(this.messages.map((m) => m.id))
+      for (const m of records.messages) if (!known.has(m.id)) this.messages.push(m)
+    }
+    if (records.rules?.length) {
+      // Rules are upserts: fire_count / enabled change over the rule's life.
+      for (const r of records.rules) this.rules.set(r.id, r)
+    }
+    if (records.bindings?.length) {
+      for (const b of records.bindings) this.bindings.set(b.id, b)
+    }
+    if (records.agent_memory?.length) {
+      const known = new Set(this.agentMemory.map((m) => m.id))
+      for (const m of records.agent_memory) if (!known.has(m.id)) this.agentMemory.push(m)
+    }
+    if (records.deleted?.length) {
+      for (const d of records.deleted) {
+        if (d.kind === 'binding') this.bindings.delete(d.id)
+        else if (d.kind === 'rule') this.rules.delete(d.id)
+        else if (d.kind === 'agent_memory')
+          this.agentMemory = this.agentMemory.filter((m) => m.id !== d.id)
+      }
     }
     if (typeof revision === 'number') this.revision = revision
     this.emit()
@@ -345,6 +457,91 @@ export class UniverseStore {
         }
         break
       }
+      // ---- Phase 2 echoes: optimistic only; canonical merge reconciles. ----
+      case 'update_relationship': {
+        const r = this.relationships.get(p.id)
+        if (r && p.patch) Object.assign(r, p.patch, { updated_at: t })
+        break
+      }
+      case 'create_binding': {
+        if (p.id) {
+          this.bindings.set(p.id, {
+            id: p.id,
+            entity_id: p.entity_id,
+            kind: p.kind,
+            identifier: p.identifier,
+            state: p.state ?? 'Active',
+            metadata: p.metadata ?? {},
+            created_at: t,
+            updated_at: t,
+          })
+        }
+        break
+      }
+      case 'delete_binding':
+        if (p.id) this.bindings.delete(p.id)
+        break
+      case 'send_message': {
+        const msg: MessageRecord = {
+          id: p.id ?? `msg_local_${this.messages.length}_${Date.now()}`,
+          from_agent: p.from,
+          to_agent: p.to,
+          subject: p.subject ?? '',
+          body: p.body,
+          metadata: p.metadata ?? {},
+          thread_id: p.thread_id ?? '',
+          created_at: t,
+        }
+        this.messages.push(msg)
+        break
+      }
+      case 'record_observation': {
+        this.observations.push({
+          id: `obs_local_${this.observations.length}_${Date.now()}`,
+          observer_id: p.observer_id,
+          observed_id: p.observed_id,
+          relationship_id: '',
+          summary: p.note ?? '',
+          data: {},
+          at: t,
+        })
+        break
+      }
+      case 'add_agent_memory': {
+        this.agentMemory.push({
+          id: `mem_local_${this.agentMemory.length}_${Date.now()}`,
+          agent_id: p.agent_id,
+          kind: p.kind ?? 'note',
+          content: p.content,
+          metadata: p.metadata ?? {},
+          at: t,
+        })
+        break
+      }
+      case 'create_rule': {
+        if (p.id) {
+          this.rules.set(p.id, {
+            id: p.id,
+            name: p.name,
+            enabled: p.enabled ?? true,
+            trigger: p.trigger,
+            actions: p.actions,
+            created_at: t,
+            updated_at: t,
+            fire_count: 0,
+            last_fired_at: null,
+          })
+        }
+        break
+      }
+      case 'update_rule': {
+        const rule = this.rules.get(p.id)
+        if (rule && p.patch) Object.assign(rule, p.patch, { updated_at: t })
+        break
+      }
+      case 'delete_rule':
+        if (p.id) this.rules.delete(p.id)
+        break
       default:
         break
     }

@@ -23,7 +23,7 @@ interface Props {
   focusName?: number
 }
 
-export type InspectorTab = 'identity' | 'relationships' | 'state' | 'evolution' | 'lineage'
+export type InspectorTab = 'identity' | 'relationships' | 'state' | 'evolution' | 'lineage' | 'behavior'
 
 export function Inspector({ entityId, tab, onTab, onClose, onFocus, onToast, focusName }: Props) {
   useUniverse()
@@ -81,7 +81,7 @@ export function Inspector({ entityId, tab, onTab, onClose, onFocus, onToast, foc
       </div>
 
       <div className="tabs">
-        {(['identity', 'relationships', 'state', 'evolution', 'lineage'] as InspectorTab[]).map((t) => (
+        {(['identity', 'relationships', 'state', 'evolution', 'lineage', 'behavior'] as InspectorTab[]).map((t) => (
           <span key={t} className={`tab ${tab === t ? 'active' : ''}`} onClick={() => onTab(t)}>
             {t === 'relationships' ? 'links' : t}
           </span>
@@ -370,6 +370,134 @@ export function Inspector({ entityId, tab, onTab, onClose, onFocus, onToast, foc
                 ))}
               {store.lineageOf(entity.id).length === 0 && <div className="entity-sub">No lineage events.</div>}
             </div>
+          </>
+        )}
+
+        {tab === 'behavior' && (
+          <>
+            {entity.type !== 'Agent' ? (
+              <div className="entity-sub">
+                Behavioral profiles apply to <b>Agent</b> identities (P2.3). This entity is a{' '}
+                {entity.type || 'Node'}.
+              </div>
+            ) : (
+              <>
+                <dl className="kv">
+                  <dt>Health</dt>
+                  <dd>
+                    <span
+                      className="legend-swatch"
+                      style={{
+                        background: stateColor(store.config, entity.state),
+                        display: 'inline-block',
+                        width: 9,
+                        height: 9,
+                        marginRight: 6,
+                      }}
+                    />
+                    {entity.state}
+                  </dd>
+                  <dt>Memory records</dt>
+                  <dd>{store.memoryOf(entity.id).length}</dd>
+                  <dt>Messages sent</dt>
+                  <dd>{store.messagesOf(entity.id).filter((m) => m.from_agent === entity.id).length}</dd>
+                  <dt>Messages received</dt>
+                  <dd>{store.messagesOf(entity.id).filter((m) => m.to_agent === entity.id).length}</dd>
+                  <dt>Bindings</dt>
+                  <dd>{store.bindingsOf(entity.id).length}</dd>
+                  <dt>Observations</dt>
+                  <dd>{store.observationsBy(entity.id).length}</dd>
+                </dl>
+
+                <div className="panel-title" style={{ marginTop: 14 }}>
+                  <span>Agent memory (P2.3)</span>
+                </div>
+                <div className="timeline" style={{ marginTop: 8 }}>
+                  {store
+                    .memoryOf(entity.id)
+                    .slice()
+                    .reverse()
+                    .map((m) => (
+                      <div className="timeline-item" key={m.id}>
+                        <b>{m.kind}</b>
+                        <div style={{ fontSize: 11, color: '#9fb2cc' }}>{m.content}</div>
+                        <div className="timeline-time">{m.at}</div>
+                      </div>
+                    ))}
+                  {store.memoryOf(entity.id).length === 0 && <div className="entity-sub">No memory recorded.</div>}
+                </div>
+
+                <div className="panel-title" style={{ marginTop: 14 }}>
+                  <span>Communication (P2.6)</span>
+                </div>
+                <div className="timeline" style={{ marginTop: 8 }}>
+                  {store
+                    .messagesOf(entity.id)
+                    .slice()
+                    .reverse()
+                    .slice(0, 20)
+                    .map((m) => (
+                      <div className="timeline-item" key={m.id}>
+                        <b>
+                          {m.from_agent === entity.id ? '→ ' : '← '}
+                          {store.entity(m.from_agent === entity.id ? m.to_agent : m.from_agent)?.name ??
+                            (m.from_agent === entity.id ? m.to_agent : m.from_agent)}
+                        </b>
+                        <div style={{ fontSize: 11, color: '#9fb2cc' }}>
+                          {m.subject ? `${m.subject} · ` : ''}
+                          {m.body}
+                        </div>
+                        <div className="timeline-time">
+                          {m.created_at} {m.thread_id ? `· ${m.thread_id}` : ''}
+                        </div>
+                      </div>
+                    ))}
+                  {store.messagesOf(entity.id).length === 0 && (
+                    <div className="entity-sub">No messages yet.</div>
+                  )}
+                </div>
+
+                <div className="panel-title" style={{ marginTop: 14 }}>
+                  <span>Bindings (P2.7)</span>
+                </div>
+                <div className="timeline" style={{ marginTop: 8 }}>
+                  {store.bindingsOf(entity.id).map((b) => (
+                    <div className="timeline-item" key={b.id}>
+                      <b>
+                        {b.kind} · {b.identifier}
+                      </b>
+                      <div className="timeline-time">
+                        {b.state} · {b.id}
+                      </div>
+                    </div>
+                  ))}
+                  {store.bindingsOf(entity.id).length === 0 && (
+                    <div className="entity-sub">No infrastructure bindings.</div>
+                  )}
+                </div>
+
+                <div className="panel-title" style={{ marginTop: 14 }}>
+                  <span>Observations recorded (P2.5)</span>
+                </div>
+                <div className="timeline" style={{ marginTop: 8 }}>
+                  {store
+                    .observationsBy(entity.id)
+                    .slice()
+                    .reverse()
+                    .slice(0, 20)
+                    .map((o) => (
+                      <div className="timeline-item" key={o.id}>
+                        <b>observed {store.entity(o.observed_id)?.name ?? o.observed_id}</b>
+                        <div style={{ fontSize: 11, color: '#9fb2cc' }}>{o.summary}</div>
+                        <div className="timeline-time">{o.at}</div>
+                      </div>
+                    ))}
+                  {store.observationsBy(entity.id).length === 0 && (
+                    <div className="entity-sub">No observations recorded.</div>
+                  )}
+                </div>
+              </>
+            )}
           </>
         )}
       </div>

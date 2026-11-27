@@ -18,6 +18,7 @@ import { CommandDock } from './ui/CommandDock'
 import { ContextMenu } from './ui/ContextMenu'
 import { HelpDialog } from './ui/HelpDialog'
 import { ImportConfirmDialog } from './ui/ImportConfirmDialog'
+import { HistoryPanel } from './ui/HistoryPanel'
 import { Legend } from './ui/Legend'
 
 type Toast = { id: number; msg: string; kind: 'info' | 'error' | 'good' }
@@ -66,6 +67,7 @@ export default function App() {
   const stateFilterRef = useRef<string | null>(null)
   const relFilterRef = useRef<string | null>(null)
   const [report, setReport] = useState<ReconstructReport | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [pendingImport, setPendingImport] = useState<{ universe: UniverseSnapshot; name: string } | null>(null)
   const [focusToken, setFocusToken] = useState(0)
   const [dragging, setDragging] = useState(false)
@@ -755,6 +757,7 @@ export default function App() {
         onToggleRight={() => setRightOpen((v) => !v)}
         onFit={fitAll}
         onHelp={() => setHelpOpen(true)}
+        onHistory={() => setHistoryOpen(true)}
         onReconstruct={() => runCommand('reconstruct')}
         onExport={() => runCommand('export')}
         onImport={() => fileRef.current?.click()}
@@ -850,6 +853,17 @@ export default function App() {
       )}
 
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} onRun={(c) => void runCommand(c)} />}
+
+      {historyOpen && (
+        <HistoryPanel
+          onClose={() => setHistoryOpen(false)}
+          onFocusEntity={(id) => {
+            setHistoryOpen(false)
+            focusEntity(id)
+          }}
+          onToast={toast}
+        />
+      )}
 
       {pendingImport && (
         <ImportConfirmDialog

@@ -79,6 +79,8 @@ export interface StateRecord {
 export interface EvolutionRecord {
   id: string
   entity_id: string
+  /** Phase 2 (P2.1): 'entity' (default) or 'relationship'. */
+  subject_type?: string
   generation: number
   change: Record<string, unknown>
   note: string | null
@@ -101,6 +103,9 @@ export interface UniverseConfig {
   state_colors: Record<string, string>
   relationship_colors: Record<string, string>
   default_entity_types: string[]
+  /** Phase 2 (Enhancement D / P2.7). */
+  health_states?: string[]
+  binding_kinds?: string[]
 }
 
 export interface UniverseSnapshot {
@@ -112,6 +117,87 @@ export interface UniverseSnapshot {
   states: StateRecord[]
   evolutions: EvolutionRecord[]
   lineage: LineageRecord[]
+  /** Phase 2 first-class collections (P2.4–P2.8). */
+  events?: EventRecord[]
+  observations?: ObservationRecord[]
+  messages?: MessageRecord[]
+  rules?: RuleRecord[]
+  bindings?: BindingRecord[]
+  agent_memory?: AgentMemoryRecord[]
+}
+
+/**
+ * P2.4 — a persisted semantic event. Events are first-class records carrying
+ * the post-mutation row; the historical timeline derives from them (Enh B).
+ */
+export interface EventRecord {
+  seq: number
+  id: string
+  kind: string
+  subject_type: string
+  subject_id: string
+  actor: string | null
+  data: Record<string, unknown>
+  revision: number
+  at: string
+}
+
+/** P2.5 — a recorded observation (subscription-gated, durable history). */
+export interface ObservationRecord {
+  id: string
+  observer_id: string
+  observed_id: string
+  relationship_id: string
+  summary: string
+  data: Record<string, unknown>
+  at: string
+}
+
+/** P2.6 — agent-to-agent communication. History; survives identity deletion. */
+export interface MessageRecord {
+  id: string
+  from_agent: string
+  to_agent: string
+  subject: string
+  body: string
+  metadata: Record<string, unknown>
+  thread_id: string
+  created_at: string
+}
+
+/** P2.8 — a semantic automation rule. */
+export interface RuleRecord {
+  id: string
+  name: string
+  enabled: boolean | number
+  trigger: { kind: 'on_event' | 'state_is'; event?: string; state?: string; subject_type?: string }
+  actions: Array<{ kind: string; [key: string]: unknown }>
+  created_at: string
+  updated_at: string
+  fire_count: number
+  last_fired_at: string | null
+}
+
+/** P2.7 — an infrastructure binding. A manifestation of an identity. */
+export interface BindingRecord {
+  id: string
+  entity_id: string
+  kind: string
+  identifier: string
+  state: string
+  metadata: Record<string, unknown>
+  created_at: string
+  updated_at: string
+}
+
+/** P2.3 — persisted agent memory, keyed by the agent's identity id. */
+export interface AgentMemoryRecord {
+  id: string
+  agent_id: string
+  kind: string
+  content: string
+  metadata: Record<string, unknown>
+  at: string
 }
 
 /** Deterministic semantic operations. Conversational input compiles to these. */
@@ -126,6 +212,16 @@ export type OpKind =
   | 'delete_relationship'
   | 'evolve_entity'
   | 'reconstruct'
+  // Phase 2 (P2.3–P2.8)
+  | 'send_message'
+  | 'record_observation'
+  | 'create_binding'
+  | 'delete_binding'
+  | 'add_agent_memory'
+  | 'create_rule'
+  | 'update_rule'
+  | 'delete_rule'
+  | 'evaluate_rules'
 
 export interface Operation {
   id: string
@@ -145,11 +241,19 @@ export interface ChangeRecords {
   states: StateRecord[]
   evolutions: EvolutionRecord[]
   lineage: LineageRecord[]
+  /** Phase 2 (P2.4–P2.8) */
+  events?: EventRecord[]
+  observations?: ObservationRecord[]
+  messages?: MessageRecord[]
+  rules?: RuleRecord[]
+  bindings?: BindingRecord[]
+  agent_memory?: AgentMemoryRecord[]
   /**
    * Subjects removed by the batch. The server reports deletions separately so
    * a canonical merge can drop them instead of re-adding the dead rows.
+   * Phase 2 adds manifestations (bindings, agent_memory) and rules.
    */
-  deleted?: { kind: 'entity' | 'relationship'; id: string }[]
+  deleted?: { kind: 'entity' | 'relationship' | 'binding' | 'agent_memory' | 'rule'; id: string }[]
 }
 
 export interface OpResponse {
@@ -194,12 +298,104 @@ export interface GpuReport {
 }
 
 export interface SearchResult {
-  kind: 'entity' | 'relationship'
+  kind: 'entity' | 'relationship' | 'message'
   id: string
   name: string
   type?: string
   score: number
   snippet: string
+}
+
+// --------------------------------------------------------------------------- //
+// Phase 2 read-only API payloads (P2.4–P2.6, P2.8, Enhancements B/C)
+// --------------------------------------------------------------------------- //
+export interface EventsResponse {
+  ok: boolean
+  events: EventRecord[]
+  count: number
+  read_only: boolean
+}
+
+export interface ReplayResponse {
+  ok: boolean
+  events: EventRecord[]
+  count: number
+  current_revision: number
+  read_only: boolean
+}
+
+export interface ObservationsResponse {
+  ok: boolean
+  observations: ObservationRecord[]
+  count: number
+  read_only: boolean
+}
+
+export interface MessagesResponse {
+  ok: boolean
+  messages: MessageRecord[]
+  count: number
+  read_only: boolean
+}
+
+export interface BindingsResponse {
+  ok: boolean
+  bindings: BindingRecord[]
+  count: number
+  read_only: boolean
+}
+
+export interface RulesResponse {
+  ok: boolean
+  rules: RuleRecord[]
+  count: number
+  read_only: boolean
+}
+
+/** Enhancement B — index of revisions present in the event log. */
+export interface HistoryIndex {
+  ok: boolean
+  current_revision: number
+  read_only: boolean
+  revisions: Array<{
+    revision: number
+    events: number
+    kinds: Record<string, number>
+    started_at: string | null
+    ended_at: string | null
+  }>
+  max_revision: number
+}
+
+/** Enhancement B — the universe derived at a past revision (read-only). */
+export interface DerivedHistory {
+  ok: boolean
+  revision: number
+  current_revision: number
+  derived: boolean
+  read_only: boolean
+  events_folded: number
+  entities: Entity[]
+  relationships: Relationship[]
+}
+
+/** Enhancement C — behavioral profile of one Agent identity. */
+export interface AgentProfile {
+  entity: Entity
+  memory: AgentMemoryRecord[]
+  memory_count: number
+  messages_sent: number
+  messages_received: number
+  observations_recorded: number
+  bindings: BindingRecord[]
+  relationships: Relationship[]
+}
+
+export interface AgentsResponse {
+  ok: boolean
+  agents: AgentProfile[]
+  count: number
+  read_only: boolean
 }
 
 export type ConnectionStatus = 'connecting' | 'remote' | 'local-mirror' | 'offline'
