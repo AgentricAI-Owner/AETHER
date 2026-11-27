@@ -121,6 +121,39 @@ def _unique_name(existing: Iterable[str], base: str) -> str:
     return f"{base} ({counter})"
 
 
+def _write_binding(dbm: Any, binding: dict[str, Any]) -> None:
+    dbm.execute(
+        "INSERT OR REPLACE INTO bindings"
+        "(id, entity_id, kind, identifier, state, metadata, created_at, updated_at) "
+        "VALUES(?,?,?,?,?,?,?,?)",
+        (
+            binding["id"],
+            binding.get("entity_id"),
+            binding.get("kind"),
+            binding.get("identifier"),
+            binding.get("state"),
+            dbm.dumps(binding.get("metadata") or {}),
+            binding.get("created_at"),
+            binding.get("updated_at"),
+        ),
+    )
+
+
+def _write_memory(dbm: Any, memory: dict[str, Any]) -> None:
+    dbm.execute(
+        "INSERT OR REPLACE INTO agent_memory(id, agent_id, kind, content, metadata, at) "
+        "VALUES(?,?,?,?,?,?)",
+        (
+            memory["id"],
+            memory.get("agent_id"),
+            memory.get("kind"),
+            memory.get("content"),
+            dbm.dumps(memory.get("metadata") or {}),
+            memory.get("at"),
+        ),
+    )
+
+
 # --------------------------------------------------------------------------- #
 # phases
 # --------------------------------------------------------------------------- #
@@ -128,11 +161,12 @@ def _phase_identity(dbm: Any, ctx: dict[str, Any]) -> tuple[int, list[str]]:
     """Phase 1 — restore names, types, purposes and lineage; heal duplicates."""
     issues: list[str] = []
     recovered = 0
-    tomb_by_id = {
-        t["id"]: (t.get("payload") or {}).get("entity")
-        for t in _tombstones(dbm)
-        if t.get("kind") == "entity" and isinstance((t.get("payload") or {}).get("entity"), dict)
-    }
+    # Map by the *payload identity* id (tombstone row ids are unrelated).
+    tomb_by_id: dict[str, dict[str, Any]] = {}
+    for t in _tombstones(dbm):
+        payload_entity = (t.get("payload") or {}).get("entity")
+        if t.get("kind") == "entity" and isinstance(payload_entity, dict) and payload_entity.get("id"):
+            tomb_by_id[str(payload_entity["id"])] = payload_entity
 
     rows = _entities(dbm)
     now = dbm.now()
@@ -225,11 +259,11 @@ def _phase_relationships(dbm: Any, ctx: dict[str, Any]) -> tuple[int, list[str]]
     """Phase 2 — every relationship keeps both endpoints; restore tombstoned ones."""
     issues: list[str] = []
     recovered = 0
-    tomb_by_id = {
-        t["id"]: (t.get("payload") or {}).get("entity")
-        for t in _tombstones(dbm)
-        if t.get("kind") == "entity" and isinstance((t.get("payload") or {}).get("entity"), dict)
-    }
+    tomb_by_id: dict[str, dict[str, Any]] = {}
+    for t in _tombstones(dbm):
+        payload_entity = (t.get("payload") or {}).get("entity")
+        if t.get("kind") == "entity" and isinstance(payload_entity, dict) and payload_entity.get("id"):
+            tomb_by_id[str(payload_entity["id"])] = payload_entity
     live = {e["id"]: e for e in _entities(dbm)}
 
     def ensure(endpoint_id: str | None, rel_id: str) -> bool:
@@ -351,6 +385,22 @@ def _phase_manifestation(dbm: Any, ctx: dict[str, Any]) -> tuple[int, list[str]]
                 rel_by_id[rel["id"]] = rel
                 ctx["touched"]["relationships"].add(rel["id"])
                 recovered += 1
+        # Phase 2 (P2.7/P2.3): bindings and agent memory are manifestations
+        # archived with the tombstone — restore them with their identity.
+        for binding in payload.get("bindings") or []:
+            if not isinstance(binding, dict) or not binding.get("id"):
+                continue
+            exists = dbm.query_one("SELECT id FROM bindings WHERE id = ?", (binding["id"],))
+            if exists is None:
+                _write_binding(dbm, binding)
+                recovered += 1
+        for memory in payload.get("agent_memory") or []:
+            if not isinstance(memory, dict) or not memory.get("id"):
+                continue
+            exists = dbm.query_one("SELECT id FROM agent_memory WHERE id = ?", (memory["id"],))
+            if exists is None:
+                _write_memory(dbm, memory)
+                recovered += 1
 
     entities = _entities(dbm)
     for index, entity in enumerate(entities):
@@ -380,12 +430,26 @@ def _phase_manifestation(dbm: Any, ctx: dict[str, Any]) -> tuple[int, list[str]]
 
 
 def _phase_validated(dbm: Any, ctx: dict[str, Any]) -> tuple[int, list[str]]:
-    """Phase 5 — verify identity continuity for every surviving entity."""
+    """Phase 5 — verify identity continuity for every surviving entity.
+
+    Phase 2 extension: also verify that behavioral references resolve —
+    bindings and agent memory must point at live identities; messages and
+    observations are history, so a missing endpoint is reported as an issue
+    only when it is not recoverable from a tombstone.
+    """
     issues: list[str] = []
     verified = 0
     entities = _entities(dbm)
     if not entities:
         issues.append("universe contains no entities")
+    entity_ids = {e.get("id") for e in entities}
+    # Ids recoverable from entity tombstones (payload identity, not row id).
+    tomb_ids: set[Any] = set()
+    for t in _tombstones(dbm):
+        payload_entity = (t.get("payload") or {}).get("entity")
+        if t.get("kind") == "entity" and isinstance(payload_entity, dict) and payload_entity.get("id"):
+            tomb_ids.add(payload_entity["id"])
+
     for entity in entities:
         entity_id = entity.get("id")
         found: list[str] = []
@@ -403,6 +467,32 @@ def _phase_validated(dbm: Any, ctx: dict[str, Any]) -> tuple[int, list[str]]:
             issues.extend(found)
         else:
             verified += 1
+
+    # Phase 2 (P2.7/P2.3): manifestations must belong to live identities.
+    for row in dbm.query("SELECT id, entity_id FROM bindings ORDER BY rowid"):
+        owner = row["entity_id"]
+        if owner not in entity_ids:
+            issues.append(f"binding {row['id']}: entity {owner} is not alive and not tombstoned"
+                          if owner not in tomb_ids else
+                          f"binding {row['id']}: entity {owner} exists only as a tombstone")
+    for row in dbm.query("SELECT id, agent_id FROM agent_memory ORDER BY rowid"):
+        owner = row["agent_id"]
+        if owner not in entity_ids:
+            issues.append(f"agent_memory {row['id']}: agent {owner} is not alive"
+                          + ("" if owner in tomb_ids else " and not tombstoned"))
+
+    # Phase 2 (P2.5/P2.6): communication history survives identity deletion;
+    # report only endpoints that cannot be recovered at all.
+    for row in dbm.query("SELECT id, from_agent, to_agent FROM messages ORDER BY rowid"):
+        for side in ("from_agent", "to_agent"):
+            endpoint = row[side]
+            if endpoint not in entity_ids and endpoint not in tomb_ids:
+                issues.append(f"message {row['id']}: {side} {endpoint} is unrecoverable")
+    for row in dbm.query("SELECT id, observer_id, observed_id FROM observations ORDER BY rowid"):
+        for side in ("observer_id", "observed_id"):
+            endpoint = row[side]
+            if endpoint not in entity_ids and endpoint not in tomb_ids:
+                issues.append(f"observation {row['id']}: {side} {endpoint} is unrecoverable")
     return verified, issues
 
 
