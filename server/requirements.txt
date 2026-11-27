@@ -1,0 +1,20 @@
+# AETHER backend dependencies (documentation only — do NOT pip install in this
+# offline environment; everything below is already present).
+#
+# Runtime requirements:
+#   fastapi>=0.115   — JSON API framework
+#   uvicorn>=0.30    — ASGI server
+#
+# Everything else comes from the Python 3.14 standard library:
+#   sqlite3  — embedded persistence engine (WAL), no external DB server
+#   json, os, sys, time, math, re, uuid, hashlib, threading, contextlib
+#   urllib.request  — local Ollama probing (http://127.0.0.1:11434) only
+#   subprocess/shutil — optional nvidia-smi probe
+#
+# Optional (auto-detected, never required):
+#   numpy   — faster semantic-engine compute (server/gpu.py falls back to pure python)
+#   torch   — CUDA compute provider (server/gpu.py falls back to numpy)
+#   ollama  — local embedding model server (server/embeddings.py falls back to
+#             a deterministic local-hash embedding)
+#
+# No other runtime dependencies. No cloud, no SaaS, no internet required.

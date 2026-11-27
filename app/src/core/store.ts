@@ -1,0 +1,377 @@
+import type {
+  ChangeRecords,
+  ConnectionStatus,
+  Entity,
+  EvolutionRecord,
+  LineageRecord,
+  OpResponse,
+  Operation,
+  Relationship,
+  StateRecord,
+  UniverseConfig,
+  UniverseSnapshot,
+  ReconstructReport,
+} from './types'
+import { DEFAULT_CONFIG } from './primitives'
+import { nowIso } from './ids'
+import { PersistenceEngine } from './persistenceEngine'
+
+/**
+ * UniverseStore — the authoritative in-memory projection of semantic reality.
+ *
+ * The store is not a cache of the rendering layer: it *is* the universe. The
+ * renderer only reflects it. Every mutation flows through `dispatch()` as a
+ * deterministic semantic operation, is echoed locally for immediacy, then
+ * reconciled against the persistence engine's canonical response.
+ */
+export class UniverseStore {
+  entities = new Map<string, Entity>()
+  relationships = new Map<string, Relationship>()
+  states: StateRecord[] = []
+  evolutions: EvolutionRecord[] = []
+  lineage: LineageRecord[] = []
+  config: UniverseConfig = { ...DEFAULT_CONFIG }
+
+  revision = 0
+  version = 0
+  connection: ConnectionStatus = 'connecting'
+  lastError: string | null = null
+
+  /** adjacency: entity id -> relationship ids */
+  adjacency = new Map<string, Set<string>>()
+
+  private listeners = new Set<(store: UniverseStore) => void>()
+  readonly persistence = new PersistenceEngine()
+
+  constructor() {
+    this.persistence.onStatus((status) => {
+      this.connection = status
+      this.emit()
+    })
+    this.persistence.attachSnapshotProvider(() => this.toSnapshot())
+    this.persistence.attachRecordsHandler((records, revision) => this.mergeRecords(records, revision))
+  }
+
+  subscribe(fn: (store: UniverseStore) => void): () => void {
+    this.listeners.add(fn)
+    return () => this.listeners.delete(fn)
+  }
+
+  emit(): void {
+    this.version++
+    for (const fn of this.listeners) fn(this)
+  }
+
+  // ---------------------------------------------------------------- queries
+
+  entity(id: string): Entity | undefined {
+    return this.entities.get(id)
+  }
+
+  /** Resolve an entity by name or id (case-insensitive, forgiving). */
+  resolve(ref: string): Entity | undefined {
+    if (!ref) return undefined
+    const direct = this.entities.get(ref)
+    if (direct) return direct
+    const needle = ref.trim().toLowerCase()
+    let partial: Entity | undefined
+    for (const e of this.entities.values()) {
+      const n = e.name.toLowerCase()
+      if (n === needle) return e
+      if (!partial && (n.startsWith(needle) || n.includes(needle))) partial = e
+    }
+    return partial
+  }
+
+  relationshipsOf(id: string): Relationship[] {
+    const set = this.adjacency.get(id)
+    if (!set) return []
+    const out: Relationship[] = []
+    for (const rid of set) {
+      const r = this.relationships.get(rid)
+      if (r) out.push(r)
+    }
+    return out
+  }
+
+  degree(id: string): number {
+    return this.adjacency.get(id)?.size ?? 0
+  }
+
+  statesOf(subjectId: string): StateRecord[] {
+    return this.states.filter((s) => s.subject_id === subjectId)
+  }
+
+  lineageOf(entityId: string): LineageRecord[] {
+    return this.lineage.filter((l) => l.entity_id === entityId)
+  }
+
+  evolutionsOf(entityId: string): EvolutionRecord[] {
+    return this.evolutions.filter((e) => e.entity_id === entityId)
+  }
+
+  counts() {
+    return {
+      entities: this.entities.size,
+      relationships: this.relationships.size,
+      states: this.states.length,
+      evolutions: this.evolutions.length,
+      lineage: this.lineage.length,
+    }
+  }
+
+  // ------------------------------------------------------------- snapshots
+
+  applySnapshot(snap: UniverseSnapshot): void {
+    this.entities.clear()
+    this.relationships.clear()
+    this.adjacency.clear()
+    for (const e of snap.entities) this.entities.set(e.id, e)
+    for (const r of snap.relationships) this.addRelationshipIndex(r)
+    this.states = snap.states ?? []
+    this.evolutions = snap.evolutions ?? []
+    this.lineage = snap.lineage ?? []
+    if (snap.config) this.config = { ...DEFAULT_CONFIG, ...snap.config }
+    this.revision = snap.revision ?? this.revision
+    this.emit()
+  }
+
+  toSnapshot(): UniverseSnapshot {
+    return {
+      revision: this.revision,
+      primitives: this.config.primitives,
+      config: this.config,
+      entities: [...this.entities.values()],
+      relationships: [...this.relationships.values()],
+      states: this.states,
+      evolutions: this.evolutions,
+      lineage: this.lineage,
+    }
+  }
+
+  /** Merge canonical rows returned by the persistence engine. */
+  mergeRecords(records: Partial<ChangeRecords>, revision?: number): void {
+    if (records.entities) for (const e of records.entities) this.entities.set(e.id, e)
+    if (records.relationships) for (const r of records.relationships) this.addRelationshipIndex(r)
+    // Deletions are applied last: a removed subject must not survive the
+    // merge, and its dead row must never be resurrected from the response.
+    if (records.deleted?.length) {
+      for (const d of records.deleted) {
+        this.removeLocal(d.kind === 'relationship' ? 'delete_relationship' : 'delete_entity', d.id)
+      }
+    }
+    if (records.states?.length) {
+      const known = new Set(this.states.map((s) => s.id))
+      for (const s of records.states) if (!known.has(s.id)) this.states.push(s)
+    }
+    if (records.evolutions?.length) {
+      const known = new Set(this.evolutions.map((e) => e.id))
+      for (const e of records.evolutions) if (!known.has(e.id)) this.evolutions.push(e)
+    }
+    if (records.lineage?.length) {
+      const known = new Set(this.lineage.map((l) => l.id))
+      for (const l of records.lineage) if (!known.has(l.id)) this.lineage.push(l)
+    }
+    if (typeof revision === 'number') this.revision = revision
+    this.emit()
+  }
+
+  removeLocal(kind: string, id: string): void {
+    if (kind === 'delete_entity') {
+      this.entities.delete(id)
+      for (const rid of [...(this.adjacency.get(id) ?? [])]) {
+        this.relationships.delete(rid)
+        for (const set of this.adjacency.values()) set.delete(rid)
+      }
+      this.adjacency.delete(id)
+    } else if (kind === 'delete_relationship') {
+      this.relationships.delete(id)
+      for (const set of this.adjacency.values()) set.delete(id)
+    }
+    this.emit()
+  }
+
+  private addRelationshipIndex(r: Relationship): void {
+    this.relationships.set(r.id, r)
+    if (!this.adjacency.has(r.source)) this.adjacency.set(r.source, new Set())
+    if (!this.adjacency.has(r.target)) this.adjacency.set(r.target, new Set())
+    this.adjacency.get(r.source)!.add(r.id)
+    this.adjacency.get(r.target)!.add(r.id)
+  }
+
+  // ------------------------------------------------------------- dispatch
+
+  /**
+   * Execute deterministic semantic operations.
+   * Local echo first (real-time feel), persistence engine reconciles after.
+   */
+  async dispatch(ops: Operation[]): Promise<OpResponse | null> {
+    if (!ops.length) return null
+    for (const op of ops) this.echo(op)
+    try {
+      const res = await this.persistence.push(ops)
+      if (res?.records) this.mergeRecords(res.records, res.revision)
+      const failed = res?.results?.filter((r) => !r.ok) ?? []
+      if (failed.length) {
+        this.lastError = failed[0].error ?? 'operation failed'
+        await this.resync()
+      } else {
+        this.lastError = null
+      }
+      this.emit()
+      return res
+    } catch (err) {
+      this.lastError = err instanceof Error ? err.message : String(err)
+      // Offline: keep working against the local mirror.
+      this.emit()
+      return null
+    }
+  }
+
+  /** Optimistic local application so the universe responds instantly. */
+  private echo(op: Operation): void {
+    const p = op.payload as any
+    const t = nowIso()
+    switch (op.kind) {
+      case 'create_entity': {
+        const prev = this.entities.get(p.id)
+        if (prev) return
+        const entity: Entity = {
+          id: p.id,
+          name: p.name,
+          type: p.type ?? 'Node',
+          purpose: p.purpose ?? '',
+          state: p.state ?? 'Active',
+          metadata: p.metadata ?? {},
+          representation: {
+            x: p.x ?? 0,
+            y: p.y ?? 0,
+            size: p.size ?? 1,
+            shape: p.shape ?? 'orb',
+            color: p.color ?? null,
+            hidden: false,
+          },
+          lineage: {
+            generation: 0,
+            ancestry: [],
+            origin: p.origin ?? 'user',
+            purpose_history: p.purpose ? [p.purpose] : [],
+          },
+          created_at: t,
+          updated_at: t,
+        }
+        this.entities.set(entity.id, entity)
+        break
+      }
+      case 'create_relationship': {
+        // Echoed synchronously: the relationship must be in the store the
+        // moment the op is dispatched, otherwise callers see a failure for a
+        // relationship that is actually being created.
+        const rel: Relationship = {
+          id: p.id,
+          type: p.type,
+          source: p.source,
+          target: p.target,
+          state: p.state ?? 'Active',
+          metadata: p.metadata ?? {},
+          health: p.health ?? 1,
+          created_at: t,
+          updated_at: t,
+        }
+        this.addRelationshipIndex(rel)
+        break
+      }
+      case 'update_entity': {
+        const e = this.entities.get(p.id)
+        if (e) Object.assign(e, p.patch, { updated_at: t })
+        break
+      }
+      case 'move_entity': {
+        const e = this.entities.get(p.id)
+        if (e) {
+          e.representation = { ...e.representation, x: p.x, y: p.y }
+          e.updated_at = t
+        }
+        break
+      }
+      case 'set_state': {
+        const subject =
+          p.subject_type === 'relationship'
+            ? this.relationships.get(p.subject_id)
+            : this.entities.get(p.subject_id)
+        if (subject) {
+          const from = subject.state
+          subject.state = p.state
+          subject.updated_at = t
+          this.states.push({
+            id: `st_local_${this.states.length}_${Date.now()}`,
+            subject_type: p.subject_type ?? 'entity',
+            subject_id: p.subject_id,
+            from_state: from,
+            to_state: p.state,
+            reason: p.reason ?? null,
+            at: t,
+          })
+        }
+        break
+      }
+      case 'delete_entity':
+      case 'delete_relationship':
+        this.removeLocal(op.kind, p.id)
+        break
+      case 'evolve_entity': {
+        const e = this.entities.get(p.id)
+        if (e) {
+          const patch = p.patch ?? {}
+          if (patch.roles) e.metadata = { ...e.metadata, roles: patch.roles }
+          if (patch.capabilities) e.metadata = { ...e.metadata, capabilities: patch.capabilities }
+          for (const k of ['name', 'type', 'purpose'] as const) {
+            if (patch[k] !== undefined) {
+              if (k === 'purpose') e.lineage.purpose_history.push(String(patch.purpose))
+              ;(e as any)[k] = patch[k]
+            }
+          }
+          if (patch.metadata) e.metadata = { ...e.metadata, ...patch.metadata }
+          e.lineage.generation += 1
+          e.updated_at = t
+          this.evolutions.push({
+            id: `evo_local_${this.evolutions.length}_${Date.now()}`,
+            entity_id: e.id,
+            generation: e.lineage.generation,
+            change: patch,
+            note: p.note ?? null,
+            at: t,
+          })
+        }
+        break
+      }
+      default:
+        break
+    }
+    this.emit()
+  }
+
+  /** Pull canonical state after a partial failure. */
+  async resync(): Promise<void> {
+    try {
+      const snap = await this.persistence.fetchUniverse()
+      if (snap) this.applySnapshot(snap)
+    } catch {
+      /* offline: keep the local mirror */
+    }
+    this.emit()
+  }
+
+  async hydrate(): Promise<void> {
+    await this.persistence.connect(async (snap) => this.applySnapshot(snap))
+    this.emit()
+  }
+
+  async reconstruct(): Promise<ReconstructReport | null> {
+    const report = await this.persistence.reconstruct()
+    await this.resync()
+    return report
+  }
+}
+
+export const store = new UniverseStore()

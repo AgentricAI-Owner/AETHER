@@ -1,0 +1,70 @@
+{
+  "primitives": [
+    "Identity",
+    "Relationship",
+    "State",
+    "Evolution",
+    "Persistence"
+  ],
+  "relationship_types": [
+    "Connected_To",
+    "Depends_On",
+    "Communicates_With",
+    "Hosts",
+    "Contains",
+    "Uses",
+    "Owns",
+    "Reports_To",
+    "Creates",
+    "Observes",
+    "Extends"
+  ],
+  "states": [
+    "Active",
+    "Inactive",
+    "Learning",
+    "Rebuilding",
+    "Healthy",
+    "Failed",
+    "Corrupted",
+    "Evolving",
+    "Unknown"
+  ],
+  "state_colors": {
+    "Active": "#22c55e",
+    "Inactive": "#64748b",
+    "Learning": "#38bdf8",
+    "Rebuilding": "#f59e0b",
+    "Healthy": "#10b981",
+    "Failed": "#ef4444",
+    "Corrupted": "#a855f7",
+    "Evolving": "#f97316",
+    "Unknown": "#94a3b8"
+  },
+  "relationship_colors": {
+    "Connected_To": "#60a5fa",
+    "Depends_On": "#f472b6",
+    "Communicates_With": "#2dd4bf",
+    "Hosts": "#a78bfa",
+    "Contains": "#38bdf8",
+    "Uses": "#facc15",
+    "Owns": "#fb923c",
+    "Reports_To": "#f87171",
+    "Creates": "#4ade80",
+    "Observes": "#94a3b8",
+    "Extends": "#c084fc"
+  },
+  "default_entity_types": [
+    "Node",
+    "Server",
+    "Database",
+    "Agent",
+    "Human",
+    "Workflow",
+    "Organization",
+    "Service",
+    "Knowledge",
+    "Infrastructure"
+  ],
+  "embedding_dim": 64
+}
