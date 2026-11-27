@@ -4,6 +4,8 @@
 # Runtime requirements:
 #   fastapi>=0.115   — JSON API framework
 #   uvicorn>=0.30    — ASGI server
+#   starlette>=0.40  — ASGI foundation (imported directly in server/main.py;
+#                      installed automatically as a fastapi dependency)
 #
 # Everything else comes from the Python 3.14 standard library:
 #   sqlite3  — embedded persistence engine (WAL), no external DB server
