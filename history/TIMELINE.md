@@ -18,6 +18,7 @@
 | 9 | **Rendering fidelity fix (verified defect)** — WGSL shaders missing the GLSL Y-flip caused vertical mirroring on WebGPU; corrected and pixel-verified (≤0.6 px deviation, WebGL unchanged) | `app/src/render/shaders.ts` (both WGSL vertex shaders) |
 | 10 | **Genesis verification** — smoke test 87/87, strict typecheck clean, production build passes, scale validated at 1k/2.5k/5k/10k with health-under-load, 60 FPS on both backends, empty first launch | `scripts/smoke_test.py`, `scripts/scale_bench.py`, `scripts/scale_seed.py`, `npm run build` |
 | 11 | **Genesis repository hardening & release preparation** — *2026-11-26* — lineage package, release record, branding, governance, Apache-2.0 license, security hygiene, integrity review | `history/`, `GENESIS_RELEASE.md`, `branding/`, `governance/`, `LICENSE`, `NOTICE`, `GENESIS_INTEGRITY_REVIEW.md` |
+| 12 | **Post-Genesis Continuity Validation** — *2026-11-27* — Unplanned system restart during Phase 2 governance testing. Repository integrity maintained. Branch integrity maintained. Documentation integrity maintained. Builder continuity maintained. Validation resumed without loss of project context. Continuity demonstrated under unexpected interruption. | `git status` (uncommitted Phase 2 work intact on `phase-2-behavioral-relationships`), re-run of `scripts/smoke_test.py` 87/87 immediately after restart, resumed `scripts/phase2_test.py` to 97/97 |
 
 ## Reading this timeline
 

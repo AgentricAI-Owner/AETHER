@@ -139,6 +139,34 @@ security hygiene sweep, dependency documentation, and the Genesis Integrity
 Review. See [`../GENESIS_RELEASE.md`](../GENESIS_RELEASE.md) and
 [`../GENESIS_INTEGRITY_REVIEW.md`](../GENESIS_INTEGRITY_REVIEW.md).
 
+### 9. Post-Genesis Continuity Validation (2026-11-27)
+
+```
+<2611-2710>
+Post-Genesis Continuity Validation
+
+Event:
+    Unplanned system restart during Phase 2 governance testing.
+
+Outcome:
+    Repository integrity maintained.
+    Branch integrity maintained.
+    Documentation integrity maintained.
+    Builder continuity maintained.
+    Validation resumed without loss of project context.
+
+Result:
+    Continuity demonstrated under unexpected interruption.
+```
+
+**Evidence:** uncommitted Phase 2 work on `phase-2-behavioral-relationships`
+verified intact by `git status` immediately after the restart;
+`scripts/smoke_test.py` re-run to **87/87 PASS** before any new work;
+`scripts/phase2_test.py` resumed and completed to **97/97 PASS**. The working
+tree, branch lineage, and this document required no repair. This event
+demonstrates the project's own first law — persistence and reconstruction —
+applied to its development process itself.
+
 ---
 
 ## Record-keeping policy
