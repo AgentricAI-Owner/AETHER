@@ -17,7 +17,16 @@
     "Reports_To",
     "Creates",
     "Observes",
-    "Extends"
+    "Extends",
+    "Protects",
+    "Maintains",
+    "Triggers",
+    "Learns_From",
+    "Delegates_To",
+    "Coordinates_With",
+    "Governs",
+    "Monitors",
+    "Reconstructs"
   ],
   "states": [
     "Active",
@@ -28,7 +37,25 @@
     "Failed",
     "Corrupted",
     "Evolving",
-    "Unknown"
+    "Unknown",
+    "Degraded",
+    "Warning",
+    "Recovering",
+    "Reconstructed"
+  ],
+  "health_states": [
+    "Healthy",
+    "Degraded",
+    "Warning",
+    "Failed",
+    "Recovering",
+    "Reconstructed"
+  ],
+  "binding_kinds": [
+    "host",
+    "service",
+    "process",
+    "endpoint"
   ],
   "state_colors": {
     "Active": "#22c55e",
@@ -39,7 +66,11 @@
     "Failed": "#ef4444",
     "Corrupted": "#a855f7",
     "Evolving": "#f97316",
-    "Unknown": "#94a3b8"
+    "Unknown": "#94a3b8",
+    "Degraded": "#f59e0b",
+    "Warning": "#eab308",
+    "Recovering": "#14b8a6",
+    "Reconstructed": "#818cf8"
   },
   "relationship_colors": {
     "Connected_To": "#60a5fa",
@@ -52,7 +83,16 @@
     "Reports_To": "#f87171",
     "Creates": "#4ade80",
     "Observes": "#94a3b8",
-    "Extends": "#c084fc"
+    "Extends": "#c084fc",
+    "Protects": "#22d3ee",
+    "Maintains": "#a3e635",
+    "Triggers": "#f43f5e",
+    "Learns_From": "#38bdf8",
+    "Delegates_To": "#fb923c",
+    "Coordinates_With": "#2dd4bf",
+    "Governs": "#eab308",
+    "Monitors": "#34d399",
+    "Reconstructs": "#818cf8"
   },
   "default_entity_types": [
     "Node",

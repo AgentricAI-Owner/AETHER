@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 REPO_ROOT: Path = Path(__file__).resolve().parent.parent
-SCHEMA_VERSION: str = "1"
+SCHEMA_VERSION: str = "2"
 
 #: JSON columns per table, used by :func:`decode_row`.
 JSON_FIELDS: dict[str, tuple[str, ...]] = {
@@ -31,6 +31,13 @@ JSON_FIELDS: dict[str, tuple[str, ...]] = {
     "evolutions": ("change",),
     "tombstones": ("payload",),
     "embeddings": ("vector",),
+    # Phase 2 tables
+    "events": ("data",),
+    "observations": ("data",),
+    "messages": ("metadata",),
+    "rules": ("trigger", "actions"),
+    "bindings": ("metadata",),
+    "agent_memory": ("metadata",),
 }
 
 _SCHEMA = """
@@ -71,12 +78,13 @@ CREATE TABLE IF NOT EXISTS states (
     at           TEXT
 );
 CREATE TABLE IF NOT EXISTS evolutions (
-    id         TEXT PRIMARY KEY,
-    entity_id  TEXT,
-    generation INTEGER,
-    change     TEXT,
-    note       TEXT,
-    at         TEXT
+    id           TEXT PRIMARY KEY,
+    entity_id    TEXT,
+    subject_type TEXT DEFAULT 'entity',
+    generation   INTEGER,
+    change       TEXT,
+    note         TEXT,
+    at           TEXT
 );
 CREATE TABLE IF NOT EXISTS lineage (
     id        TEXT PRIMARY KEY,
@@ -98,12 +106,90 @@ CREATE TABLE IF NOT EXISTS embeddings (
     text       TEXT,
     updated_at TEXT
 );
+-- ------------------------------------------------------------------ Phase 2
+-- Event primitive (P2.4): one row per semantic mutation, atomic with it.
+-- ``seq`` gives a total order for deterministic replay; ``data`` carries the
+-- post-mutation subject row so any prior revision can be derived (Enhancement B).
+CREATE TABLE IF NOT EXISTS events (
+    seq          INTEGER PRIMARY KEY AUTOINCREMENT,
+    id           TEXT UNIQUE,
+    kind         TEXT,
+    subject_type TEXT,
+    subject_id   TEXT,
+    actor        TEXT,
+    data         TEXT,
+    revision     INTEGER,
+    at           TEXT
+);
+-- Observation framework (P2.5): subscriptions are Observes relationships;
+-- this is the observation history/persistence.
+CREATE TABLE IF NOT EXISTS observations (
+    id              TEXT PRIMARY KEY,
+    observer_id     TEXT,
+    observed_id     TEXT,
+    relationship_id TEXT,
+    summary         TEXT,
+    data            TEXT,
+    at              TEXT
+);
+-- Agent communication (P2.6): first-class message objects.
+CREATE TABLE IF NOT EXISTS messages (
+    id         TEXT PRIMARY KEY,
+    from_agent TEXT,
+    to_agent   TEXT,
+    subject    TEXT,
+    body       TEXT,
+    metadata   TEXT,
+    thread_id  TEXT,
+    created_at TEXT
+);
+-- Semantic automation (P2.8): declarative, deterministic rules.
+CREATE TABLE IF NOT EXISTS rules (
+    id            TEXT PRIMARY KEY,
+    name          TEXT,
+    enabled       INTEGER,
+    trigger       TEXT,
+    actions       TEXT,
+    created_at    TEXT,
+    updated_at    TEXT,
+    fire_count    INTEGER,
+    last_fired_at TEXT
+);
+-- Infrastructure bindings (P2.7): manifestations attached to identities.
+CREATE TABLE IF NOT EXISTS bindings (
+    id         TEXT PRIMARY KEY,
+    entity_id  TEXT,
+    kind       TEXT,
+    identifier TEXT,
+    state      TEXT,
+    metadata   TEXT,
+    created_at TEXT,
+    updated_at TEXT
+);
+-- Agent memory (P2.3): agent-scoped persistence keyed by the entity id.
+CREATE TABLE IF NOT EXISTS agent_memory (
+    id       TEXT PRIMARY KEY,
+    agent_id TEXT,
+    kind     TEXT,
+    content  TEXT,
+    metadata TEXT,
+    at       TEXT
+);
 CREATE INDEX IF NOT EXISTS idx_rel_source   ON relationships(source);
 CREATE INDEX IF NOT EXISTS idx_rel_target   ON relationships(target);
 CREATE INDEX IF NOT EXISTS idx_states_subj  ON states(subject_id);
 CREATE INDEX IF NOT EXISTS idx_evol_entity  ON evolutions(entity_id);
 CREATE INDEX IF NOT EXISTS idx_lineage_ent  ON lineage(entity_id);
 CREATE INDEX IF NOT EXISTS idx_entities_nm  ON entities(name);
+CREATE INDEX IF NOT EXISTS idx_evt_kind     ON events(kind);
+CREATE INDEX IF NOT EXISTS idx_evt_subject  ON events(subject_id);
+CREATE INDEX IF NOT EXISTS idx_evt_revision ON events(revision);
+CREATE INDEX IF NOT EXISTS idx_obs_observer ON observations(observer_id);
+CREATE INDEX IF NOT EXISTS idx_obs_observed ON observations(observed_id);
+CREATE INDEX IF NOT EXISTS idx_msg_from     ON messages(from_agent);
+CREATE INDEX IF NOT EXISTS idx_msg_to       ON messages(to_agent);
+CREATE INDEX IF NOT EXISTS idx_bind_entity  ON bindings(entity_id);
+CREATE INDEX IF NOT EXISTS idx_memory_agent ON agent_memory(agent_id);
 """
 
 #: Tables safe to dump wholesale via :func:`table_rows`.
@@ -116,6 +202,13 @@ KNOWN_TABLES: tuple[str, ...] = (
     "tombstones",
     "meta",
     "embeddings",
+    # Phase 2
+    "events",
+    "observations",
+    "messages",
+    "rules",
+    "bindings",
+    "agent_memory",
 )
 
 _lock = threading.RLock()
@@ -157,9 +250,10 @@ def connection() -> sqlite3.Connection:
 
 
 def _initialize(conn: sqlite3.Connection) -> None:
-    """Create the schema if absent and seed identity meta keys."""
+    """Create the schema if absent, migrate v1 databases, seed identity meta keys."""
     with _lock:
         conn.executescript(_schema_sql())
+        _migrate_v1_to_v2(conn)
         seed: dict[str, str] = {
             "schema_version": SCHEMA_VERSION,
             "revision": "0",
@@ -168,7 +262,26 @@ def _initialize(conn: sqlite3.Connection) -> None:
         }
         for key, value in seed.items():
             conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES (?, ?)", (key, value))
+        # Migrated databases keep their revision; only the version key advances.
+        conn.execute(
+            "INSERT INTO meta(key, value) VALUES('schema_version', ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (SCHEMA_VERSION,),
+        )
         conn.commit()
+
+
+def _migrate_v1_to_v2(conn: sqlite3.Connection) -> None:
+    """Phase 2 migration: add ``evolutions.subject_type`` to a v1 database.
+
+    New tables are created by ``CREATE IF NOT EXISTS`` in the schema script;
+    this only handles the one altered column. Safe to run repeatedly.
+    """
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(evolutions)")}
+    if columns and "subject_type" not in columns:
+        conn.execute(
+            "ALTER TABLE evolutions ADD COLUMN subject_type TEXT NOT NULL DEFAULT 'entity'"
+        )
 
 
 def _schema_sql() -> str:
@@ -299,9 +412,13 @@ def bump_revision() -> int:
 
 
 def counts() -> dict[str, int]:
-    """Row counts for the core tables."""
+    """Row counts for the core tables (Genesis + Phase 2)."""
     out: dict[str, int] = {}
-    for table in ("entities", "relationships", "states", "evolutions", "lineage"):
+    for table in (
+        "entities", "relationships", "states", "evolutions", "lineage",
+        # Phase 2 (P2.4–P2.8)
+        "events", "observations", "messages", "rules", "bindings", "agent_memory",
+    ):
         row = query_one(f"SELECT COUNT(*) AS n FROM {table}")
         out[table] = int(row["n"]) if row else 0
     return out

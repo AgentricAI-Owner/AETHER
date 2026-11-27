@@ -39,6 +39,16 @@ DEFAULTS: dict[str, Any] = {
         "Creates",
         "Observes",
         "Extends",
+        # Phase 2 behavioral relationship types (P2.2)
+        "Protects",
+        "Maintains",
+        "Triggers",
+        "Learns_From",
+        "Delegates_To",
+        "Coordinates_With",
+        "Governs",
+        "Monitors",
+        "Reconstructs",
     ],
     "states": [
         "Active",
@@ -50,6 +60,27 @@ DEFAULTS: dict[str, Any] = {
         "Corrupted",
         "Evolving",
         "Unknown",
+        # Phase 2 semantic health states (Enhancement D)
+        "Degraded",
+        "Warning",
+        "Recovering",
+        "Reconstructed",
+    ],
+    # Phase 2 semantic health vocabulary — health states influence behavior.
+    "health_states": [
+        "Healthy",
+        "Degraded",
+        "Warning",
+        "Failed",
+        "Recovering",
+        "Reconstructed",
+    ],
+    # Phase 2 infrastructure binding kinds (P2.7) — bindings are manifestations.
+    "binding_kinds": [
+        "host",
+        "service",
+        "process",
+        "endpoint",
     ],
     "state_colors": {
         "Active": "#22c55e",
@@ -61,6 +92,10 @@ DEFAULTS: dict[str, Any] = {
         "Corrupted": "#a855f7",
         "Evolving": "#f97316",
         "Unknown": "#94a3b8",
+        "Degraded": "#f59e0b",
+        "Warning": "#eab308",
+        "Recovering": "#14b8a6",
+        "Reconstructed": "#818cf8",
     },
     "relationship_colors": {
         "Connected_To": "#60a5fa",
@@ -74,6 +109,15 @@ DEFAULTS: dict[str, Any] = {
         "Creates": "#4ade80",
         "Observes": "#94a3b8",
         "Extends": "#c084fc",
+        "Protects": "#22d3ee",
+        "Maintains": "#a3e635",
+        "Triggers": "#f43f5e",
+        "Learns_From": "#38bdf8",
+        "Delegates_To": "#fb923c",
+        "Coordinates_With": "#2dd4bf",
+        "Governs": "#eab308",
+        "Monitors": "#34d399",
+        "Reconstructs": "#818cf8",
     },
     "default_entity_types": [
         "Node",
