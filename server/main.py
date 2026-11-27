@@ -197,6 +197,13 @@ def stats() -> dict[str, Any]:
             "states": counts["states"],
             "evolutions": counts["evolutions"],
             "lineage": counts["lineage"],
+            # Phase 2 (P2.4–P2.8)
+            "events": counts["events"],
+            "observations": counts["observations"],
+            "messages": counts["messages"],
+            "rules": counts["rules"],
+            "bindings": counts["bindings"],
+            "agent_memory": counts["agent_memory"],
         },
         "sqlite_bytes": int(size),
         "storage_path": str(path),
@@ -204,6 +211,162 @@ def stats() -> dict[str, Any]:
         "uptime_seconds": round(time.monotonic() - STARTED_AT, 3),
         "version": VERSION,
     }
+
+
+# --------------------------------------------------------------------------- #
+# Phase 2 (P2.4–P2.6, P2.8, Enhancement B) — read-only behavioral endpoints
+# --------------------------------------------------------------------------- #
+def _filter_rows(table: str, allowed: tuple[str, ...], params: dict[str, Any]) -> list[dict[str, Any]]:
+    """Read rows from ``table`` applying equality filters for present params."""
+    clauses: list[str] = []
+    values: list[Any] = []
+    for column in allowed:
+        if params.get(column) not in (None, ""):
+            clauses.append(f"{column} = ?")
+            values.append(params[column])
+    sql = f"SELECT * FROM {table}"
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
+    sql += " ORDER BY rowid"
+    return [db.decode_row(table, row) for row in db.query(sql, tuple(values))]
+
+
+@app.get("/api/events")
+def list_events(
+    kind: str | None = None,
+    subject_id: str | None = None,
+    subject_type: str | None = None,
+    revision: int | None = None,
+    limit: int = 200,
+) -> dict[str, Any]:
+    """Persisted event log (first-class records, newest last). Read-only."""
+    clauses: list[str] = []
+    values: list[Any] = []
+    if kind:
+        clauses.append("kind = ?")
+        values.append(kind)
+    if subject_id:
+        clauses.append("subject_id = ?")
+        values.append(subject_id)
+    if subject_type:
+        clauses.append("subject_type = ?")
+        values.append(subject_type)
+    if revision is not None:
+        clauses.append("revision = ?")
+        values.append(int(revision))
+    sql = "SELECT * FROM events"
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
+    sql += " ORDER BY seq DESC LIMIT ?"
+    values.append(max(1, min(int(limit), 1000)))
+    rows = [db.decode_row("events", row) for row in db.query(sql, tuple(values))]
+    return {"ok": True, "events": list(reversed(rows)), "count": len(rows), "read_only": True}
+
+
+@app.get("/api/events/replay")
+def replay_events(limit: int = 2000) -> dict[str, Any]:
+    """Full ordered event replay (oldest first) for timeline visualization."""
+    rows = db.query("SELECT * FROM events ORDER BY seq LIMIT ?", (max(1, min(int(limit), 5000)),))
+    events = [db.decode_row("events", row) for row in rows]
+    return {
+        "ok": True,
+        "events": events,
+        "count": len(events),
+        "current_revision": db.revision(),
+        "read_only": True,
+    }
+
+
+@app.get("/api/observations")
+def list_observations(observer_id: str | None = None, observed_id: str | None = None) -> dict[str, Any]:
+    """Recorded observations (P2.5). History: survives identity deletion."""
+    rows = _filter_rows("observations", ("observer_id", "observed_id", "relationship_id"),
+                        {"observer_id": observer_id, "observed_id": observed_id})
+    return {"ok": True, "observations": rows, "count": len(rows), "read_only": True}
+
+
+@app.get("/api/messages")
+def list_messages(agent_id: str | None = None, thread_id: str | None = None, limit: int = 200) -> dict[str, Any]:
+    """Agent-to-agent communication (P2.6). History: persists across deletion."""
+    clauses: list[str] = []
+    values: list[Any] = []
+    if agent_id:
+        clauses.append("(from_agent = ? OR to_agent = ?)")
+        values.extend([agent_id, agent_id])
+    if thread_id:
+        clauses.append("thread_id = ?")
+        values.append(thread_id)
+    sql = "SELECT * FROM messages"
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
+    sql += " ORDER BY rowid DESC LIMIT ?"
+    values.append(max(1, min(int(limit), 1000)))
+    rows = [db.decode_row("messages", row) for row in db.query(sql, tuple(values))]
+    return {"ok": True, "messages": list(reversed(rows)), "count": len(rows), "read_only": True}
+
+
+@app.get("/api/bindings")
+def list_bindings(entity_id: str | None = None, kind: str | None = None) -> dict[str, Any]:
+    """Infrastructure bindings (P2.7) — manifestations of identities."""
+    rows = _filter_rows("bindings", ("entity_id", "kind", "state"),
+                        {"entity_id": entity_id, "kind": kind})
+    return {"ok": True, "bindings": rows, "count": len(rows), "read_only": True}
+
+
+@app.get("/api/rules")
+def list_rules(enabled: int | None = None) -> dict[str, Any]:
+    """Semantic automation rules (P2.8)."""
+    params: dict[str, Any] = {}
+    if enabled is not None:
+        params["enabled"] = int(enabled)
+    rows = _filter_rows("rules", ("enabled",), params)
+    return {"ok": True, "rules": rows, "count": len(rows), "read_only": True}
+
+
+@app.get("/api/history")
+def history(revision: int | None = None) -> dict[str, Any]:
+    """Time navigation (Enhancement B): without ``revision`` list revisions;
+    with ``revision=N`` derive the universe at N. Read-only by construction —
+    viewing history never alters history (D-7)."""
+    try:
+        if revision is None:
+            return {"ok": True, **engine.history_index()}
+        return {"ok": True, **engine.derive_history(revision)}
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+
+
+@app.get("/api/agents")
+def list_agents() -> dict[str, Any]:
+    """Agent profiles (Enhancement C): every Agent entity with its behavioral
+    context — memory, message traffic, bindings, health, relationships."""
+    agents = [e for e in db.table_rows("entities") if str(e.get("type")) == "Agent"]
+    agents.sort(key=lambda e: str(e.get("id")))
+    profiles: list[dict[str, Any]] = []
+    for agent in agents:
+        agent_id = str(agent["id"])
+        memory = _filter_rows("agent_memory", ("agent_id",), {"agent_id": agent_id})
+        sent = db.query_one("SELECT COUNT(*) AS n FROM messages WHERE from_agent = ?", (agent_id,)) or {"n": 0}
+        received = db.query_one("SELECT COUNT(*) AS n FROM messages WHERE to_agent = ?", (agent_id,)) or {"n": 0}
+        observations = _filter_rows("observations", ("observer_id",), {"observer_id": agent_id})
+        bindings = _filter_rows("bindings", ("entity_id",), {"entity_id": agent_id})
+        relationships = [
+            r for r in db.table_rows("relationships")
+            if agent_id in (str(r.get("source")), str(r.get("target")))
+        ]
+        profiles.append(
+            {
+                "entity": agent,
+                "memory": memory,
+                "memory_count": len(memory),
+                "messages_sent": int(sent["n"]),
+                "messages_received": int(received["n"]),
+                "observations_recorded": len(observations),
+                "bindings": bindings,
+                "relationships": relationships,
+            }
+        )
+    return {"ok": True, "agents": profiles, "count": len(profiles), "read_only": True}
 
 
 # --------------------------------------------------------------------------- #
