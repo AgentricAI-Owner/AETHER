@@ -2,6 +2,11 @@
 
 **A standalone, GPU-accelerated Semantic Universe Engine.**
 
+AETHER is a sovereign semantic universe engine where identity, relationships,
+state, evolution, and persistence are first-class realities, enabling systems,
+agents, knowledge, and infrastructure to exist, evolve, and reconstruct
+themselves within a persistent, GPU-accelerated universe.
+
 AETHER is not a visual editor, an IDE, a workflow tool, a whiteboard, a diagramming
 application, an agent framework, or an infrastructure dashboard. It is the foundational
 physics of a semantic universe: a persistent, infinite spatial workspace in which every
@@ -61,6 +66,25 @@ npm run dev                 # http://127.0.0.1:5173 (proxies /api to the engine)
 After installation the application is **fully functional with no internet connection**:
 no cloud services, no SaaS, no vendor lock-in, no external database server, no remote
 execution.
+
+---
+
+## Repository guide
+
+| Document | Purpose |
+| --- | --- |
+| [`GENESIS_RELEASE.md`](GENESIS_RELEASE.md) | **Authoritative Genesis release record** — vision, architecture, validation, limitations, roadmap |
+| [`history/HISTORY.md`](history/HISTORY.md) | Historical evolution of AETHER (verified milestones only) |
+| [`history/TIMELINE.md`](history/TIMELINE.md) | Ordered sequence of development epochs with evidence |
+| [`history/MILESTONES.md`](history/MILESTONES.md) | Verified milestones and what each one proved |
+| [`history/ORIGINAL_BRIEF.md`](history/ORIGINAL_BRIEF.md) | The verbatim original build brief (primary source) |
+| [`branding/BRAND.md`](branding/BRAND.md) | Approved AgentricAI identity, messaging and descriptions |
+| [`governance/GOVERNANCE.md`](governance/GOVERNANCE.md) | Architectural laws and constraints that may not change |
+| [`governance/CONTRIBUTING.md`](governance/CONTRIBUTING.md) | Contribution, verification and review expectations |
+| [`GENESIS_INTEGRITY_REVIEW.md`](GENESIS_INTEGRITY_REVIEW.md) | Final hardening report for the Genesis baseline |
+| [`LICENSE`](LICENSE) / [`NOTICE`](NOTICE) | Apache-2.0 license and attribution |
+
+**Identity may evolve. Identity may not be replaced.**
 
 ---
 
@@ -266,3 +290,10 @@ cd app; npm run build           # production bundle
 Genesis exists to validate the AETHER Core Five and establish the physics from which all
 future universes, systems, agents, clusters, infrastructures and cognitive environments
 will emerge.
+
+---
+
+## License
+
+Licensed under the Apache License, Version 2.0 — see [`LICENSE`](LICENSE) and
+[`NOTICE`](NOTICE). Copyright 2026 AgentricAI.
