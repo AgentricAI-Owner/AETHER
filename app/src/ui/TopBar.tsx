@@ -9,6 +9,7 @@ interface Props {
   counts: { entities: number; relationships: number }
   onHelp: () => void
   onHistory: () => void
+  onIngest: () => void
   onReconstruct: () => void
   onExport: () => void
   onImport: () => void
@@ -35,7 +36,7 @@ export function TopBar(p: Props) {
         <div className="brand-mark" />
         <div>
           <div className="brand-name">AETHER</div>
-          <div className="brand-sub">genesis · phase 2 · behavioral</div>
+          <div className="brand-sub">genesis · phase 2 · universal ingestion</div>
         </div>
       </div>
 
@@ -86,6 +87,9 @@ export function TopBar(p: Props) {
         </button>
         <button className="icon-btn" onClick={p.onHistory} title="Universe history: event replay + time navigation (read-only)">
           History
+        </button>
+        <button className="icon-btn" onClick={p.onIngest} title="Universal ingestion: JSON, YAML, TOML, XML, CSV, Markdown, text, SQL — the format is not the identity">
+          Ingest
         </button>
         <button className="icon-btn" onClick={p.onReconstruct} title="Run Identity Reconstruction Protocol">
           Reconstruct

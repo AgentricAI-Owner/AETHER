@@ -7,6 +7,7 @@ import type {
   GpuReport,
   HealthReport,
   HistoryIndex,
+  IngestReport,
   MessagesResponse,
   ObservationRecord,
   ObservationsResponse,
@@ -479,6 +480,36 @@ export class PersistenceEngine {
   async fetchAgents(): Promise<AgentsResponse | null> {
     try {
       return await this.json<AgentsResponse>('/agents', undefined, 5000)
+    } catch {
+      return null
+    }
+  }
+
+  // ------------------------------------------------------------------ //
+  // Phase 2.1 — Universal Semantic Ingestion
+  // ------------------------------------------------------------------ //
+
+  /** Ingest external content in any supported format (the format is not the identity). */
+  async ingest(content: string, format?: string): Promise<IngestReport | null> {
+    try {
+      return await this.json<IngestReport>(
+        '/ingest',
+        { method: 'POST', body: JSON.stringify({ content, format: format || undefined }) },
+        20000,
+      )
+    } catch {
+      return null
+    }
+  }
+
+  /** Dry-run ingestion: canonical record without persistence. */
+  async ingestPreview(content: string, format?: string): Promise<IngestReport | null> {
+    try {
+      return await this.json<IngestReport>(
+        '/ingest/preview',
+        { method: 'POST', body: JSON.stringify({ content, format: format || undefined }) },
+        20000,
+      )
     } catch {
       return null
     }

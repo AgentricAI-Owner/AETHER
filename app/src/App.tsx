@@ -19,6 +19,7 @@ import { ContextMenu } from './ui/ContextMenu'
 import { HelpDialog } from './ui/HelpDialog'
 import { ImportConfirmDialog } from './ui/ImportConfirmDialog'
 import { HistoryPanel } from './ui/HistoryPanel'
+import { IngestDialog } from './ui/IngestDialog'
 import { Legend } from './ui/Legend'
 
 type Toast = { id: number; msg: string; kind: 'info' | 'error' | 'good' }
@@ -68,6 +69,7 @@ export default function App() {
   const relFilterRef = useRef<string | null>(null)
   const [report, setReport] = useState<ReconstructReport | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [ingestOpen, setIngestOpen] = useState(false)
   const [pendingImport, setPendingImport] = useState<{ universe: UniverseSnapshot; name: string } | null>(null)
   const [focusToken, setFocusToken] = useState(0)
   const [dragging, setDragging] = useState(false)
@@ -758,6 +760,7 @@ export default function App() {
         onFit={fitAll}
         onHelp={() => setHelpOpen(true)}
         onHistory={() => setHistoryOpen(true)}
+        onIngest={() => setIngestOpen(true)}
         onReconstruct={() => runCommand('reconstruct')}
         onExport={() => runCommand('export')}
         onImport={() => fileRef.current?.click()}
@@ -862,6 +865,17 @@ export default function App() {
             focusEntity(id)
           }}
           onToast={toast}
+        />
+      )}
+
+      {ingestOpen && (
+        <IngestDialog
+          onClose={() => setIngestOpen(false)}
+          onToast={toast}
+          onIngested={() => {
+            void store.resync()
+            setTimeout(fitAll, 350)
+          }}
         />
       )}
 

@@ -398,6 +398,38 @@ export interface AgentsResponse {
   read_only: boolean
 }
 
+/** Phase 2.1 — Universal Semantic Ingestion report. */
+export interface IngestReport {
+  ok: boolean
+  format: string
+  dry_run: boolean
+  canonical: { entities: number; relationships: number }
+  entities: Array<{ id: string; name: string; type: string; state: string }>
+  relationships: Array<{ type: string; source: string; target: string }>
+  unresolved_references: Array<{ source: string; type: string; target: string }>
+  created?: { entities: number; relationships: number }
+  skipped?: Array<{ kind: string; id?: string; name?: string; type?: string }>
+  conflicts?: Array<{ kind: string; id: string; name: string; note: string }>
+  automation?: Array<Record<string, unknown>>
+  revision?: number
+  error?: string
+}
+
+export const INGEST_FORMATS = [
+  'auto',
+  'json',
+  'ndjson',
+  'yaml',
+  'toml',
+  'xml',
+  'csv',
+  'markdown',
+  'text',
+  'sql',
+] as const
+
+export type IngestFormat = (typeof INGEST_FORMATS)[number]
+
 export type ConnectionStatus = 'connecting' | 'remote' | 'local-mirror' | 'offline'
 
 /** The IRP phase order. Identity first, always. */

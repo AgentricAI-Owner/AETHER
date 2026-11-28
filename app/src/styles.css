@@ -728,6 +728,25 @@ select {
   margin: 6px 0;
 }
 
+/* Phase 2.1 — universal ingestion dialog */
+.ingest-dialog {
+  width: min(720px, calc(100vw - 80px));
+  display: flex;
+  flex-direction: column;
+}
+.ingest-dialog textarea {
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 10px;
+  resize: vertical;
+  outline: none;
+}
+.ingest-dialog textarea:focus {
+  border-color: var(--border-strong);
+}
+
 .phase-list {
   display: flex;
   flex-direction: column;
