@@ -20,7 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from server import config as aconfig, db, embeddings, engine, gpu
+from server import config as aconfig, db, embeddings, engine, gpu, ingest
 
 VERSION = "0.1.0"
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -141,6 +141,71 @@ async def import_endpoint(request: Request) -> Any:
         return await run_in_threadpool(engine.import_universe, universe_payload)
     except ValueError as exc:
         return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+
+
+# --------------------------------------------------------------------------- #
+# Phase 2.1 — Universal Semantic Ingestion
+# --------------------------------------------------------------------------- #
+async def _ingest_request(request: Request, *, force_dry_run: bool = False) -> Any:
+    """Shared ingestion handler: JSON envelope or raw body; format from body
+    or query. Every path takes the same pipeline — no format bypasses
+    normalization."""
+    content_type = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+    format_hint = request.query_params.get("format")
+    dry_run_param = request.query_params.get("dry_run")
+    root_name = request.query_params.get("root_name")
+    content: str | None = None
+    explicit_dry_run: bool | None = None
+    if content_type == "application/json":
+        try:
+            body = await request.json()
+        except Exception:
+            return JSONResponse({"ok": False, "error": "request body must be valid JSON"}, status_code=400)
+        if isinstance(body, dict) and isinstance(body.get("content"), str):
+            content = body["content"]
+            format_hint = body.get("format") or format_hint
+            root_name = body.get("root_name") or root_name
+            if isinstance(body.get("dry_run"), bool):
+                explicit_dry_run = body["dry_run"]
+        elif isinstance(body, str):
+            content = body
+        else:
+            return JSONResponse(
+                {"ok": False, "error": 'expected {"content": str, "format"?: str, "dry_run"?: bool}'},
+                status_code=400,
+            )
+    else:
+        raw = await request.body()
+        content = raw.decode("utf-8", "replace")
+    if explicit_dry_run is not None:
+        dry_run = explicit_dry_run
+    elif force_dry_run:
+        dry_run = True
+    else:
+        dry_run = str(dry_run_param or "").lower() in ("1", "true", "yes")
+    try:
+        return await run_in_threadpool(
+            ingest.ingest, content, format_hint, dry_run=dry_run, root_name=root_name
+        )
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    except Exception as exc:  # parser errors surface as 400, never 500
+        return JSONResponse({"ok": False, "error": f"ingest failed: {exc}"}, status_code=400)
+
+
+@app.post("/api/ingest")
+async def ingest_endpoint(request: Request) -> Any:
+    """Universal Semantic Ingestion (Phase 2.1): any supported format →
+    Canonical AETHER Record → deterministic identity assignment →
+    relationship discovery → persistence → behavioral processing.
+    The format is not the identity."""
+    return await _ingest_request(request)
+
+
+@app.post("/api/ingest/preview")
+async def ingest_preview_endpoint(request: Request) -> Any:
+    """Dry-run ingestion: returns the canonical record without persisting."""
+    return await _ingest_request(request, force_dry_run=True)
 
 
 # --------------------------------------------------------------------------- #
