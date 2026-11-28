@@ -18,7 +18,9 @@
 | 9 | **Rendering fidelity fix (verified defect)** — WGSL shaders missing the GLSL Y-flip caused vertical mirroring on WebGPU; corrected and pixel-verified (≤0.6 px deviation, WebGL unchanged) | `app/src/render/shaders.ts` (both WGSL vertex shaders) |
 | 10 | **Genesis verification** — smoke test 87/87, strict typecheck clean, production build passes, scale validated at 1k/2.5k/5k/10k with health-under-load, 60 FPS on both backends, empty first launch | `scripts/smoke_test.py`, `scripts/scale_bench.py`, `scripts/scale_seed.py`, `npm run build` |
 | 11 | **Genesis repository hardening & release preparation** — *2026-11-26* — lineage package, release record, branding, governance, Apache-2.0 license, security hygiene, integrity review | `history/`, `GENESIS_RELEASE.md`, `branding/`, `governance/`, `LICENSE`, `NOTICE`, `GENESIS_INTEGRITY_REVIEW.md` |
-| 12 | **Post-Genesis Continuity Validation** — *2026-11-27* — Unplanned system restart during Phase 2 governance testing. Repository integrity maintained. Branch integrity maintained. Documentation integrity maintained. Builder continuity maintained. Validation resumed without loss of project context. Continuity demonstrated under unexpected interruption. | `git status` (uncommitted Phase 2 work intact on `phase-2-behavioral-relationships`), re-run of `scripts/smoke_test.py` 87/87 immediately after restart, resumed `scripts/phase2_test.py` to 97/97 |
+| 12 | **Post-Genesis Continuity Validation** — <26112710> — *2026-11-27* — Unplanned system restart during Phase 2 governance testing. Repository integrity maintained. Branch integrity maintained. Documentation integrity maintained. Builder continuity maintained. Validation resumed without loss of project context. Continuity demonstrated under unexpected interruption. | `git status` (uncommitted Phase 2 work intact on `phase-2-behavioral-relationships`), re-run of `scripts/smoke_test.py` 87/87 immediately after restart, resumed `scripts/phase2_test.py` to 97/97 |
+| 13 | **Phase 2 — Behavioral Relationships Validation** — <26112718> — A semantic universe can behave: events as first-class records, behavioral relationships with declarative state propagation, agent primitive with memory and communication, observation subscriptions, infrastructure bindings as manifestations, deterministic single-pass semantic automation, derived read-only time navigation | `commit 5249b8a`, `scripts/phase2_test.py` **97/97 PASS**, `scripts/smoke_test.py` 87/87, `PHASE_2_BEHAVIORAL_RELATIONSHIPS.md` (decisions D-1..D-9) |
+| 14 | **Universal Semantic Ingestion Validation** — <26112718> — AETHER demonstrated that identical semantic reality expressed through different representations produces identical semantic entities, relationships, state, lineage, and persistence. Principle validated: **the format is not the identity.** | `commit dd42b27`, `scripts/ingest_test.py` **50/50 PASS**, `history/PHASE_2_1_UNIVERSAL_SEMANTIC_INGESTION.md`, `PHASE_2_1_UNIVERSAL_INGESTION.md` (decisions DI-1..DI-7) |
 
 ## Reading this timeline
 
@@ -26,4 +28,9 @@
   from the artifacts each epoch produced.
 - Epoch 11 is the date the repository became the authoritative public Genesis
   baseline.
+- Epochs 12–14 were validated on the branch of authority
+  (`phase-2-behavioral-relationships`), descending from the frozen Genesis
+  tag `v0.1.0-genesis`.
+- Effective <26112718>, new epoch entries carry a timestamp header in the
+  `<YYMMddhh>` format (Historical Record Convention).
 - Future epochs are recorded by appending here — never by rewriting these rows.

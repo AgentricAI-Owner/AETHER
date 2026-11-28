@@ -126,3 +126,25 @@ tree, verified dependency documentation, and a Genesis Integrity Review.
 
 **Evidence:** `history/`, `GENESIS_RELEASE.md`, `branding/`, `governance/`,
 `LICENSE`, `NOTICE`, `GENESIS_INTEGRITY_REVIEW.md`, clean `git status`.
+
+---
+
+## M11 — Universal Semantic Ingestion
+
+<26112718>
+
+**Status:** Verified
+
+**Evidence:** `scripts/ingest_test.py` → **50/50 PASS** (with
+`scripts/smoke_test.py` 87/87 and `scripts/phase2_test.py` 97/97 in the same
+verification pass — no Genesis or Phase 2 regressions). Record:
+[`PHASE_2_1_UNIVERSAL_SEMANTIC_INGESTION.md`](PHASE_2_1_UNIVERSAL_SEMANTIC_INGESTION.md).
+
+**Description:** Format representation became independent of semantic identity.
+Identical information in JSON, YAML, TOML and XML normalizes into identical
+semantic entities — the same deterministic identities, relationships, state,
+lineage and persistence — and re-ingestion across formats is recognized as
+the same identities. No ingestion path bypasses normalization; no semantic
+logic depends on source format.
+
+**Proof:** The format is not the identity.

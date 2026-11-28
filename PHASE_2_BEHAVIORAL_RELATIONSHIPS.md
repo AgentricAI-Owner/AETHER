@@ -2,7 +2,7 @@
 
 **Branch of authority:** `phase-2-behavioral-relationships`
 **Genesis reference:** `v0.1.0-genesis` (frozen — never rewritten)
-**Status:** VALIDATED — exit criteria met (phase2_test 97/97, smoke 87/87, tsc clean, build passing); commit/push in progress
+**Status:** COMPLETE — Phase 2 validated (97/97) and finalized; extended by Phase 2.1 (50/50)
 **Maintained continuously.** Every major achievement documented; every architectural decision traceable; every accepted deviation justified.
 
 > Genesis proved: *"A semantic universe can exist."*
@@ -213,3 +213,45 @@ acceptance.
 - ✅ M2.3 — Agent primitive + infrastructure bindings operational (P2.3, P2.7)
 - ✅ M2.4 — Semantic automation operational (P2.8)
 - ✅ M2.5 — Governance gates green + enhancements A–D (P2.9, Enh A–D)
+
+---
+
+## Completion appendix
+
+<26112718>
+
+**Phase 2 Complete** — Behavioral Relationships: `scripts/phase2_test.py`
+**97/97 PASS**. All deliverables P2.1–P2.9 and Enhancements A–D operational;
+all exit criteria met (subsystems operational; reconstruction, persistence,
+identity-continuity, and governance validation passing). Implementation
+commit `5249b8a`.
+
+**Phase 2.1 Complete** — Universal Semantic Ingestion:
+`scripts/ingest_test.py` **50/50 PASS**. Heterogeneous representations
+normalize into the Canonical AETHER Record with deterministic identity;
+format-independent semantic reality proven. Implementation commit `dd42b27`.
+Record: `history/PHASE_2_1_UNIVERSAL_SEMANTIC_INGESTION.md`.
+
+**No Genesis regressions** — `scripts/smoke_test.py` **87/87 PASS** in the
+same verification pass; the frozen Genesis contract
+(`v0.1.0-genesis`) holds exactly (D-8 subset contract is the only, and
+directed, adjustment).
+
+**Lineage relationship:**
+
+```
+Genesis (v0.1.0-genesis, frozen)          "A semantic universe can exist."
+        ↓  extends, never replaces
+Phase 2 — Behavioral Relationships        "A semantic universe can behave."
+        (events, behavioral relationships, agents, observation,
+         communication, bindings, automation, time navigation)
+        ↓  extends, never replaces
+Phase 2.1 — Universal Semantic Ingestion  "A semantic universe can recognize
+        (any representation in,            semantic reality independent of
+         one canonical reality out)        representation."
+```
+
+Each phase reuses and preserves the previous phase's contracts: Phase 2.1
+persists through Phase 2's behavioral engine (so ingested data emits events
+and obeys automation), and both run on Genesis's Core Five, schema, and
+reconstruction protocol. Genesis remains the permanent historical origin.

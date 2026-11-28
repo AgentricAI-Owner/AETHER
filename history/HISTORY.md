@@ -142,7 +142,7 @@ Review. See [`../GENESIS_RELEASE.md`](../GENESIS_RELEASE.md) and
 ### 9. Post-Genesis Continuity Validation (2026-11-27)
 
 ```
-<2611-2710>
+<26112710>
 Post-Genesis Continuity Validation
 
 Event:
@@ -166,6 +166,44 @@ verified intact by `git status` immediately after the restart;
 tree, branch lineage, and this document required no repair. This event
 demonstrates the project's own first law — persistence and reconstruction —
 applied to its development process itself.
+
+### 10. Phase 2.1 — Universal Semantic Ingestion Validation
+
+<26112718>
+
+**Event:**
+
+Universal semantic ingestion completed.
+
+**Outcome:**
+
+Multiple external formats normalized into the identical canonical semantic
+representation.
+
+**Result:**
+
+Semantic meaning remained constant across format variation.
+
+**Proof:**
+
+The format is not the identity.
+
+Identical information expressed in JSON, YAML, TOML and XML normalized into
+identical semantic entities — the same deterministic ids, the same
+relationships, the same state — and re-ingestion of one format after another
+was recognized as the same identities, creating nothing. Validation:
+`scripts/ingest_test.py` **50/50 PASS**, with Genesis (87/87) and Phase 2
+(97/97) intact. Full record:
+[`PHASE_2_1_UNIVERSAL_SEMANTIC_INGESTION.md`](PHASE_2_1_UNIVERSAL_SEMANTIC_INGESTION.md).
+
+---
+
+## Historical record convention
+
+Effective <26112718>: every new historical entry, milestone, continuity
+validation, epoch advancement, and architectural proof begins with a
+timestamp header in the format `<YYMMddhh>` — immutable chronology,
+preserved provenance, lineage reconstructable without tribal knowledge.
 
 ---
 
